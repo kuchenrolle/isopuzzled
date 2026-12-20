@@ -41,7 +41,12 @@ progress::-moz-progress-bar { background:#557564; }
 .zoom-button:hover { background:#23312e; }
 .zoom-button:focus-visible { outline:3px solid #e6b959; outline-offset:1px; opacity:1; pointer-events:auto; }
 @media (hover:hover) { .tile:hover .zoom-button:not([hidden]), .tile:focus-within .zoom-button:not([hidden]) { opacity:1; pointer-events:auto; } }
-@media (hover:none) { .zoom-button:not([hidden]) { opacity:1; pointer-events:auto; } }
+.touch-hint { display:none; }
+@media (hover:none) {
+  .zoom-button.touch-visible:not([hidden]) { opacity:1; pointer-events:auto; }
+  .hover-hint { display:none; }
+  .touch-hint { display:inline; }
+}
 .door.opened .number { position:absolute; left:5px; top:5px; padding:3px 6px; border-radius:3px; background:#23312edb; color:white; font:600 .75rem system-ui; opacity:0; }
 .door.opened:hover .number,.door.opened:focus-visible .number { opacity:1; }
 .below { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; color:var(--muted); font-size:.8rem; line-height:1.5; }
@@ -69,7 +74,7 @@ dialog::backdrop { background:#13231fe0; }
 <progress id="progress" max="24" value="0" aria-label="Doors opened"></progress>
 <div class="board" id="board" role="group" aria-label="Advent calendar, matching the layout of the physical puzzle box"></div>
 <noscript>Enable JavaScript to open the calendar doors.</noscript>
-<div class="below"><div class="legend"><span><i class="hint-mark" aria-hidden="true"></i> Ready to open</span><span><svg class="lock" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Locked until its date</span></div><span>Tap or click a door to open or close it. Hover an open door to reveal the magnifying glass and enlarge that section.</span></div>
+<div class="below"><div class="legend"><span><i class="hint-mark" aria-hidden="true"></i> Ready to open</span><span><svg class="lock" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Locked until its date</span></div><span class="hover-hint">Click a door to open or close it. Hover an open door to reveal the magnifying glass and enlarge that section.</span><span class="touch-hint">Tap a door to open or close it. The magnifying glass appears for three seconds when you open a door. Close and reopen the door if you need it again.</span></div>
 <p id="message" role="status"></p>
 <footer>New doors unlock at midnight, German time. The page refreshes daily. Progress is saved on this browser when storage is available.</footer>
 </main>
@@ -120,6 +125,7 @@ function showZoom(door) {
 }
 const buttons = new Map();
 const zoomButtons = new Map();
+const touchMode = window.matchMedia('(hover: none)');
 for (const door of doors) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -130,6 +136,11 @@ for (const door of doors) {
   tile.style.gridColumn = `${door.x+1} / span ${door.w}`;
   tile.style.gridRow = `${door.y+1} / span ${door.h}`;
   button.innerHTML = `<span class="number">${door.day}</span>${lock}`;
+  let magnifierTimer;
+  function hideTouchMagnifier() {
+    clearTimeout(magnifierTimer);
+    magnify.classList.remove('touch-visible');
+  }
   button.addEventListener('click', () => {
     if (reloadIfNewDay()) return;
     if (door.day > availableDay()) {
@@ -141,6 +152,11 @@ for (const door of doors) {
     else opened.add(door.day);
     try { localStorage.setItem(STORAGE_KEY,JSON.stringify([...opened])); } catch (_) {}
     refresh();
+    hideTouchMagnifier();
+    if (!closing && touchMode.matches) {
+      magnify.classList.add('touch-visible');
+      magnifierTimer = setTimeout(hideTouchMagnifier, 3000);
+    }
     message.textContent = closing ? `Door ${door.day} closed.` : opened.size === 24 ? 'All 24 doors are open. Your complete puzzle picture is ready!' : `Door ${door.day} opened.`;
   });
   const magnify = document.createElement('button');
@@ -152,7 +168,13 @@ for (const door of doors) {
   magnify.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>';
   magnify.addEventListener('click', () => {
     if (reloadIfNewDay()) return;
-    if (door.day <= availableDay() && opened.has(door.day)) showZoom(door);
+    if (door.day <= availableDay() && opened.has(door.day)) {
+      if (touchMode.matches) {
+        magnify.blur();
+        hideTouchMagnifier();
+      }
+      showZoom(door);
+    }
   });
   tile.append(button,magnify);
   board.append(tile);
